@@ -1,7 +1,7 @@
 from io import BytesIO
 
-from langchain_core.documents import Document
 from pypdf import PdfReader
+from dataclasses import dataclass
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 50 * 1024 * 1024
@@ -10,6 +10,12 @@ MAX_PAGES_PER_FILE = 300
 
 class PDFValidationError(ValueError):
     """An uploaded PDF is invalid or exceeds an app limit."""
+
+
+@dataclass
+class Document:
+    page_content: str
+    metadata: dict
 
 
 def load_pdf(content: bytes, filename: str) -> list[Document]:

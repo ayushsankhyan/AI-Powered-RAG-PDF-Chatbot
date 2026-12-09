@@ -1,19 +1,18 @@
 import os
 
-from groq import Groq
-
 NO_EVIDENCE_ANSWER = "I couldn't find enough evidence in the uploaded PDFs to answer that question."
-MIN_RELEVANCE_SCORE = 0.25
+MIN_RELEVANCE_SCORE = 0.15
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite"
 
 
 def retrieve_evidence(vector_store, question: str, limit: int = 5):
-    """Return relevant chunks and their scores using local FAISS retrieval."""
+    """Return source-preserving passages above the local relevance threshold."""
     matches = vector_store.similarity_search_with_relevance_scores(question, k=limit)
     return [(document, score) for document, score in matches if score >= MIN_RELEVANCE_SCORE]
 
 
 def ask_question(api_key: str | None, evidence, question: str, model: str | None = None) -> str:
-    """Answer from retrieved documents, or return evidence excerpts without Groq."""
+    """Generate an answer from citations, or return passages locally without a key."""
     if not evidence:
         return NO_EVIDENCE_ANSWER
 
@@ -23,7 +22,7 @@ def ask_question(api_key: str | None, evidence, question: str, model: str | None
     )
     if not api_key:
         return (
-            "Local evidence search found these passages. Add a Groq API key to "
+            "Local evidence search found these passages. Add a Gemini API key to "
             "generate a synthesized answer:\n\n" + context
         )
 
@@ -38,12 +37,14 @@ Excerpts:
 
 Question: {question}
 """
-    client = Groq(api_key=api_key)
-    response = client.chat.completions.create(
-        model=model or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-        max_completion_tokens=1500,
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=model or os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL),
+        contents=prompt,
+        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=1200),
     )
-    answer = response.choices[0].message.content
+    answer = response.text
     return answer.strip() if answer else NO_EVIDENCE_ANSWER

@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 
 from utils import chatbot
+from utils.pdf_loader import Document
+from utils.vector_store import create_vector_store
 
 
 class FakeVectorStore:
@@ -27,7 +29,7 @@ def test_local_mode_returns_excerpts_with_filenames_and_pages():
     assert "study.pdf, p. 2" in result
     assert "appendix.pdf, p. 4" in result
     assert "40 participants" in result
-    assert "Groq API key" in result
+    assert "Gemini API key" in result
 
 
 def test_no_relevant_evidence_abstains():
@@ -55,20 +57,21 @@ def test_retrieval_keeps_multi_document_page_metadata():
     ]
 
 
-def test_groq_answer_receives_source_labeled_evidence(monkeypatch):
+def test_gemini_answer_receives_source_labeled_evidence(monkeypatch):
     captured = {}
 
-    class FakeCompletions:
-        def create(self, **kwargs):
+    class FakeModels:
+        def generate_content(self, **kwargs):
             captured.update(kwargs)
-            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="40 participants [study.pdf, p. 2]"))])
+            return SimpleNamespace(text="40 participants [study.pdf, p. 2]")
 
-    class FakeGroq:
+    class FakeClient:
         def __init__(self, api_key):
             assert api_key == "test-key"
-            self.chat = SimpleNamespace(completions=FakeCompletions())
+            self.models = FakeModels()
 
-    monkeypatch.setattr(chatbot, "Groq", FakeGroq)
+    from google import genai
+    monkeypatch.setattr(genai, "Client", FakeClient)
     answer = chatbot.ask_question(
         "test-key",
         [(make_doc("The study included 40 participants.", "study.pdf", 2), 0.9)],
@@ -76,4 +79,17 @@ def test_groq_answer_receives_source_labeled_evidence(monkeypatch):
     )
 
     assert answer.endswith("[study.pdf, p. 2]")
-    assert "[study.pdf, p. 2]" in captured["messages"][0]["content"]
+    assert "[study.pdf, p. 2]" in captured["contents"]
+    assert captured["model"] == "gemini-2.5-flash-lite"
+
+
+def test_local_index_finds_matching_passage_and_rejects_unrelated_query():
+    index = create_vector_store([
+        Document("The recorded water pH value was 7.1.", {"source": "water.pdf", "page": 2}),
+        Document("The office used 1200 kWh of electricity.", {"source": "energy.pdf", "page": 1}),
+    ])
+
+    hits = chatbot.retrieve_evidence(index, "What was the water pH value?")
+    assert hits
+    assert hits[0][0].metadata == {"source": "water.pdf", "page": 2}
+    assert chatbot.retrieve_evidence(index, "What is the launch code?") == []
