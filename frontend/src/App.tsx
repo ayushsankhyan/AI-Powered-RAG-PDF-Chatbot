@@ -102,12 +102,12 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <a className="brand" href="#top"><span className="brand-mark">P</span><span>papertrail<span className="brand-dot">.</span></span></a>
+      <a className="brand" href="#top" aria-label="Folio PDF reader"><span className="brand-mark">F</span><span>Folio<span className="brand-dot">.</span></span></a>
       <div className="top-actions"><span className="privacy-pill"><span className="status-dot" /> Session-only workspace</span>{messages.length > 0 && <button className="quiet-button" onClick={exportChat}>Export chat</button>}<button className="quiet-button" onClick={reset}>Reset session</button></div>
     </header>
     <main id="top" className="workspace">
       <aside className="sidebar" aria-label="Document workspace">
-        <div className="side-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Documents</h2></div><span className="count">{documents.filter((item) => item.status === 'indexed').length}</span></div>
+        <div className="side-heading"><div><span className="eyebrow">THE READING DESK</span><h2>Documents</h2></div><span className="count">{documents.filter((item) => item.status === 'indexed').length}</span></div>
         <label className={'dropzone ' + (uploading ? 'is-loading' : '')} htmlFor="pdf-files" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void upload(event.dataTransfer.files); }}>
           <span className="upload-icon" aria-hidden="true">↑</span><strong>{uploading ? 'Indexing PDFs…' : 'Add your PDFs'}</strong>
           <span>Drop files here or <u>browse</u></span><small>PDF · 20 MB per file · 50 MB total</small>
@@ -116,18 +116,18 @@ export default function App() {
         <div className="file-list" aria-live="polite">{documents.map((file, index) => <div className="file-row" key={file.filename + index}>
           <span className="pdf-icon">PDF</span><span className="file-meta"><strong title={file.filename}>{file.filename}</strong><small>{file.status === 'indexed' ? file.pages + ' pages indexed' : file.message || file.status}</small></span><span className={file.status === 'indexed' ? 'file-state ready' : 'file-state failed'} aria-label={file.status}>{file.status === 'indexed' ? '✓' : '!'}</span>
         </div>)}{!documents.length && <p className="empty-files">Your files will appear here after upload.</p>}</div>
-        <div className="sidebar-foot"><span className="shield" aria-hidden="true">◇</span><p>Files stay in session memory for up to two hours. {mode === 'Local evidence search' ? 'Local search stays on this API.' : 'Relevant excerpts are sent to Google Gemini. Use synthetic or non-sensitive PDFs with free-tier credentials.'}</p></div>
+        <div className="sidebar-foot"><span className="shield" aria-hidden="true">↳</span><p>Files stay in session memory for up to two hours. {mode === 'Local evidence search' ? 'Search runs locally on this API.' : 'Relevant excerpts are sent to Google Gemini. Use synthetic or non-sensitive PDFs with free-tier credentials.'}</p></div>
       </aside>
       <section className="chat-panel" aria-label="PDF chat">
-        <div className="chat-header"><div><span className="eyebrow">DOCUMENT ASSISTANT</span><h1>Ask your documents</h1><p>Get answers grounded in what your PDFs actually say.</p></div><span className="model-chip"><span className="sparkle">✳</span>{mode}</span></div>
+        <div className="chat-header"><div><span className="eyebrow">READING ROOM / EVIDENCE SEARCH</span><h1>Ask the documents</h1><p>Every answer stays close to the page it came from.</p></div><span className="model-chip"><span className="status-dot" />{mode}</span></div>
         <div className={'conversation ' + (messages.length ? 'has-messages' : '')} aria-live="polite">
-          {!sessionId && !uploading && <div className="welcome-card"><div className="welcome-symbol">✳</div><span className="eyebrow">A CLEARER WAY TO READ</span><h2>Your PDFs, in conversation.</h2><p>Upload documents to search across pages, compare findings, and follow each answer back to its source.</p><div className="welcome-steps"><span><b>01</b> Add PDFs</span><span><b>02</b> Ask a question</span><span><b>03</b> Check the evidence</span></div></div>}
+          {!sessionId && !uploading && <div className="welcome-card"><div className="welcome-symbol" aria-hidden="true">F</div><span className="eyebrow">A READING ROOM FOR YOUR FILES</span><h2>Find the passage.<br /><em>Keep the context.</em></h2><p>Bring several PDFs into one quiet workspace. Ask a question, then open the cited page excerpt and judge the evidence for yourself.</p><div className="welcome-steps"><span><b>01</b> Add PDFs</span><span><b>02</b> Ask a question</span><span><b>03</b> Read the source</span></div></div>}
           {uploading && <div className="loading-card"><span className="spinner" /><div><strong>Preparing your documents</strong><p>Checking each PDF and building the session search index.</p></div></div>}
           {sessionId && !messages.length && !uploading && <div className="starter"><span className="eyebrow">START WITH A QUESTION</span><h2>What would you like to find?</h2><p>Answers use only the uploaded pages. If the documents don't support an answer, you'll be told.</p><div className="suggestions">{prompts.map((item) => <button key={item} onClick={() => void ask(undefined, item)}>{item}<span aria-hidden="true">↗</span></button>)}</div></div>}
-          {messages.map((message, index) => <article className={'message ' + message.role} key={index}><div className="avatar" aria-hidden="true">{message.role === 'assistant' ? '✳' : 'Y'}</div><div className="message-body"><span className="message-label">{message.role === 'assistant' ? 'PAPERTRAIL' : 'YOU'}</span><p>{message.content}</p>
+          {messages.map((message, index) => <article className={'message ' + message.role} key={index}><div className="avatar" aria-hidden="true">{message.role === 'assistant' ? 'F' : 'YOU'}</div><div className="message-body"><span className="message-label">{message.role === 'assistant' ? 'FOLIO / RESPONSE' : 'YOUR QUESTION'}</span><p>{message.content}</p>
             {message.citations?.map((citation, citationIndex) => <details className="citation" id={'source-' + index + '-' + citationIndex} key={citation.filename + citation.page + citationIndex}><summary><span className="citation-symbol">↗</span>{citation.filename}<span className="page-tag">Page {citation.page}</span></summary><blockquote>{citation.excerpt}</blockquote></details>)}
           </div></article>)}
-          {busy && <div className="message assistant"><div className="avatar">✳</div><div className="message-body"><span className="message-label">PAPERTRAIL</span><p className="thinking"><span /><span /><span /> Finding supporting passages…</p></div></div>}
+          {busy && <div className="message assistant"><div className="avatar">F</div><div className="message-body"><span className="message-label">FOLIO / RESPONSE</span><p className="thinking"><span /> Searching the indexed pages…</p></div></div>}
           <div ref={chatEnd} />
         </div>
         {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
@@ -139,6 +139,6 @@ export default function App() {
         </form>
       </section>
     </main>
-    <footer className="page-footer"><span>Papertrail <span className="brand-dot">·</span> PDF Evidence Chat</span><span>Answers can be wrong. Verify important details in the original PDF.</span></footer>
+    <footer className="page-footer"><span>Folio <span className="brand-dot">·</span> PDF reading room</span><span>Check important details against the original page.</span></footer>
   </div>;
 }
