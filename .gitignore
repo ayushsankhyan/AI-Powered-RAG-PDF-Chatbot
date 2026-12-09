@@ -5,3 +5,7 @@ data/*.pdf
 .env
 .pytest_cache/
 .vscode/
+
+.venv/
+__pycache__/
+.streamlit/secrets.toml

@@ -1,191 +1,38 @@
-# 🤖 AI-Powered RAG PDF Chatbot
+# AI-Powered RAG PDF Chatbot
 
-An advanced Retrieval Augmented Generation (RAG) application that allows users to upload multiple PDF documents and interact with them using natural language.
+Ask questions across multiple text-based PDFs. The app splits extracted pages into chunks, embeds them with Sentence Transformers, and retrieves related passages using FAISS. Groq generates an answer from the retrieved context, and the app displays source filenames and page numbers.
 
-Built using LangChain, FAISS Vector Database, Sentence Transformers, Groq Llama 3, and Streamlit.
+[Streamlit deployment](https://ai-powered-rag-pdf-chatbot-fesbska7gdduc2ebns6dlk.streamlit.app/)
 
----
+## Run locally
 
-## 🌐 Live Demo
+From the repository root, create and activate a virtual environment. On macOS or Linux, use `source .venv/bin/activate`.
 
-**Try the Application:**
-[https://ai-powered-rag-pdf-chatbot-fesbska7gdduc2ebns6dlk.streamlit.app/]
-
----
-
-## 📌 Overview
-
-This project enables users to upload one or more PDF documents and ask questions about their contents. The application uses semantic search and vector embeddings to retrieve relevant information before generating context-aware responses using Groq Llama 3.
-
-Unlike traditional keyword search, this chatbot understands the meaning of queries and retrieves the most relevant content from uploaded documents.
-
----
-
-## ✨ Features
-
-### 📄 Multi-PDF Upload
-
-Upload and analyze multiple PDF documents simultaneously.
-
-### 🔍 Semantic Search
-
-Retrieve information based on meaning rather than exact keywords.
-
-### 🧠 Groq Llama 3 Integration
-
-Generate intelligent answers using a state-of-the-art Large Language Model.
-
-### 📚 FAISS Vector Database
-
-Store and retrieve document embeddings efficiently.
-
-### 💬 Interactive Chat Interface
-
-Ask questions naturally and receive contextual answers.
-
-### 📌 Source Citations
-
-View the document and page references used to generate answers.
-
-### 📥 Download Chat History
-
-Export conversations for future reference.
-
-### 🎨 Premium Streamlit Dashboard
-
-Modern UI with metrics, document tracking, and interactive components.
-
----
-
-## 🏗️ System Architecture
-
-PDF Upload
-↓
-PDF Text Extraction
-↓
-Document Chunking
-↓
-Sentence Transformer Embeddings
-↓
-FAISS Vector Database
-↓
-Semantic Retrieval
-↓
-Groq Llama 3
-↓
-Answer Generation
-
----
-
-## 🛠️ Tech Stack
-
-### Programming Language
-
-* Python
-
-### AI & Machine Learning
-
-* LangChain
-* Sentence Transformers
-* Groq Llama 3
-
-### Vector Database
-
-* FAISS
-
-### Frontend
-
-* Streamlit
-
-### Document Processing
-
-* PyPDF
-
----
-
-## 📂 Project Structure
-
-AI-Powered-RAG-PDF-Chatbot
-
-├── app.py
-
-├── requirements.txt
-
-├── README.md
-
-├── .gitignore
-
-├── data/
-
-└── utils/
-
-    ├── chatbot.py
-
-    ├── pdf_loader.py
-
-    └── vector_store.py
-
----
-
-## 🚀 Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/ayushsankhyan/AI-Powered-RAG-PDF-Chatbot.git
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
 
-Move into the project directory:
+## Try it
 
-```bash
-cd AI-Powered-RAG-PDF-Chatbot
+Upload one or more text PDFs, enter a Groq API key in the sidebar, and ask a question with a verifiable answer in the documents. Compare the answer against the displayed page references. The chat can be downloaded as a text file. Try a question that the uploaded pages cannot answer to check how the model handles missing information.
+
+The first indexing run downloads the embedding model from Hugging Face. The app reuses the index for an unchanged set of documents and clears the chat when that set changes.
+
+## Repository layout
+
+```text
+app.py                 Streamlit interface and per-session index
+utils/pdf_loader.py    In-memory PDF text extraction and page metadata
+utils/vector_store.py  Chunking and FAISS index
+utils/chatbot.py       Context prompt and Groq request
+requirements.txt       Runtime dependencies
 ```
 
-Install dependencies:
+## Scope and limitations
 
-```bash
-pip install -r requirements.txt
-```
+Scanned PDFs require OCR before upload. Retrieved pages are provided as references for review. Document chunks included in the prompt are sent to Groq. Set `GROQ_MODEL` to override the default `openai/gpt-oss-120b`.
 
-Run the application:
-
-```bash
-streamlit run app.py
-```
-
----
-
-## 💡 Example Use Cases
-
-* Research Paper Analysis
-* Resume Screening
-* Job Description Comparison
-* Academic Question Answering
-* Business Document Analysis
-* Technical Documentation Search
-* Report Summarization
-
----
-
-## 📈 Future Enhancements
-
-* PDF Preview Panel
-* Voice-Based Question Answering
-* Multi-Session Chat History
-* OCR Support for Scanned PDFs
-* Cloud Vector Database Integration
-* Resume Analyzer Mode
-
----
-
-## 👨‍💻 Author
-
-Ayush Sankhyan
-
-BE CSE (Hons) Artificial Intelligence & Machine Learning
-
-Chandigarh University
-
----
-
-## ⭐ If you found this project useful, consider starring the repository.
+Built by [Ayush Sankhyan](https://github.com/ayushsankhyan).

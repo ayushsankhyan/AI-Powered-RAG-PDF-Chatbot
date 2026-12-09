@@ -1,4 +1,6 @@
-import os
+from hashlib import sha256
+
+from langchain_huggingface import HuggingFaceEmbeddings
 import streamlit as st
 
 from utils.pdf_loader import load_pdf
@@ -104,15 +106,15 @@ st.sidebar.markdown("""
 - LangChain
 - FAISS
 - Sentence Transformers
-- Groq Llama 3
+- Groq API
 - Streamlit
 
 ### Features
 
-✅ Multi PDF Upload  
-✅ Semantic Search  
-✅ Source Citations  
-✅ Chat Export  
+✅ Multi PDF Upload
+✅ Semantic Search
+✅ Source Citations
+✅ Chat Export
 ✅ Vector Retrieval
 """)
 
@@ -124,7 +126,7 @@ st.markdown("""
 <h1>🤖 AI Powered RAG PDF Chatbot</h1>
 
 Upload multiple PDFs and chat with them using
-<b>LangChain</b>, <b>FAISS</b>, and <b>Groq Llama 3</b>.
+<b>LangChain</b>, <b>FAISS</b>, and <b>Groq API</b>.
 
 Ask questions, compare documents, summarize reports,
 and retrieve information instantly.
@@ -164,7 +166,7 @@ with col3:
     st.markdown("""
     <div class="feature-card">
     🧠<br><br>
-    <b>Groq Llama 3</b>
+    <b>Groq API</b>
     </div>
     """, unsafe_allow_html=True)
 
@@ -177,46 +179,42 @@ uploaded_files = st.file_uploader(
     accept_multiple_files=True
 )
 
+@st.cache_resource
+def embeddings():
+    return HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+
+
+if not uploaded_files:
+    for key in ("document_signature", "vector_store", "documents"):
+        st.session_state.pop(key, None)
+    st.session_state.messages = []
+
+
 if uploaded_files:
 
-    os.makedirs(
-        "data",
-        exist_ok=True
-    )
+    uploads = [(file.name, file.getvalue()) for file in uploaded_files]
+    signature = tuple((name, sha256(content).digest()) for name, content in uploads)
+    if signature != st.session_state.get("document_signature"):
+        with st.spinner("Processing PDFs..."):
+            try:
+                documents = [
+                    document
+                    for name, content in uploads
+                    for document in load_pdf(content, name)
+                ]
+            except Exception:
+                st.error("Could not read a PDF. Check that the file is readable and unlocked.")
+                st.stop()
+            if not documents:
+                st.warning("No selectable text found. Try a text-based PDF.")
+                st.stop()
+            st.session_state.vector_store = create_vector_store(documents, embeddings())
+            st.session_state.documents = documents
+            st.session_state.document_signature = signature
+            st.session_state.messages = []
 
-    all_documents = []
-
-    with st.spinner(
-        "Processing PDFs..."
-    ):
-
-        for uploaded_file in uploaded_files:
-
-            pdf_path = os.path.join(
-                "data",
-                uploaded_file.name
-            )
-
-            with open(
-                pdf_path,
-                "wb"
-            ) as file:
-
-                file.write(
-                    uploaded_file.read()
-                )
-
-            documents = load_pdf(
-                pdf_path
-            )
-
-            all_documents.extend(
-                documents
-            )
-
-        vector_store = create_vector_store(
-            all_documents
-        )
+    all_documents = st.session_state.documents
+    vector_store = st.session_state.vector_store
 
     st.success(
         f"✅ {len(uploaded_files)} PDF(s) Uploaded Successfully"
@@ -280,6 +278,8 @@ if uploaded_files:
             st.write(
                 message["content"]
             )
+            for source in message.get("sources", []):
+                st.caption(source)
 
     # ====================================
     # CHAT INPUT
@@ -315,35 +315,15 @@ if uploaded_files:
                 k=10
             )
 
-            context = "\n".join(
-                [
-                    doc.page_content
-                    for doc in docs
-                ]
-            )
-
+            excerpts = []
             sources = []
-
             for doc in docs:
+                source = f"{doc.metadata['source']} (Page {doc.metadata['page']})"
+                sources.append(source)
+                excerpts.append(f"[{source}]\n{doc.page_content}")
 
-                page = doc.metadata.get(
-                    "page",
-                    "Unknown"
-                )
-
-                source = doc.metadata.get(
-                    "source",
-                    "Unknown"
-                )
-
-                sources.append(
-                    f"{os.path.basename(source)} (Page {page})"
-                )
-
-            sources = list(
-                set(sources)
-            )
-
+            context = "\n\n".join(excerpts)
+            sources = list(dict.fromkeys(sources))
             answer = ask_question(
                 api_key,
                 context,
@@ -353,7 +333,8 @@ if uploaded_files:
         st.session_state.messages.append(
             {
                 "role": "assistant",
-                "content": answer
+                "content": answer,
+                "sources": sources,
             }
         )
 
