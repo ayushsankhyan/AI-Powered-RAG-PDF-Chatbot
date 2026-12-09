@@ -12,8 +12,6 @@ def create_vector_store(documents, embeddings):
     chunks = splitter.split_documents(
         documents
     )
-
-
     vector_store = FAISS.from_documents(
         chunks,
         embeddings
