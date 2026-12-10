@@ -70,3 +70,48 @@ def test_scanned_file_feedback_is_returned_to_client(monkeypatch):
     assert response.status_code == 422
     assert response.json()["detail"]["files"][0]["status"] == "rejected"
     assert "need OCR" in response.json()["detail"]["files"][0]["message"]
+
+
+def test_sample_workflow_retains_followup_context():
+    uploaded = client.post("/api/demo")
+    assert uploaded.status_code == 201
+    body = uploaded.json()
+    assert body["indexed_chunks"] == 4
+    assert body["retrieval_mode"] == "bm25"
+    path = f"/api/sessions/{body['session_id']}/chat"
+    first = client.post(path, json={"question": "What does the water report say about pH?"})
+    assert "7.2" in first.json()["answer"]
+    followup = client.post(path, json={"question": "And what was its lead reporting limit?"})
+    assert followup.status_code == 200
+    result = followup.json()
+    assert "0.001" in result["answer"]
+    assert result["retrieval"]["query_method"] == "local conversation context"
+    assert all(source["filename"] == "water_quality_sample.pdf" for source in result["citations"])
+
+
+def test_duplicate_filenames_are_disambiguated(monkeypatch):
+    monkeypatch.setattr(main, "load_pdf", lambda content, name: [Document("Water pH was 7.2.", {"source": name, "page": 1})])
+    response = client.post("/api/sessions", files=[
+        ("files", ("same.pdf", b"%PDF-first", "application/pdf")),
+        ("files", ("same.pdf", b"%PDF-second", "application/pdf")),
+    ])
+    assert [item["filename"] for item in response.json()["files"]] == ["same.pdf", "same (2).pdf"]
+
+
+def test_synthesis_failure_returns_evidence_and_discloses_fallback(monkeypatch):
+    from utils import pipeline
+    original = pipeline.ask_question
+    session_id = client.post("/api/demo").json()["session_id"]
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake-test-key")
+
+    def flaky(key, *args):
+        if key:
+            raise RuntimeError("quota")
+        return original(key, *args)
+
+    monkeypatch.setattr(pipeline, "ask_question", flaky)
+    result = client.post(f"/api/sessions/{session_id}/chat", json={"question": "What was the measured pH?"}).json()
+    assert result["model"] == "local-evidence"
+    assert result["warning"]
+    assert "7.2" in result["answer"]
+    assert result["citations"]

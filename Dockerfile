@@ -6,6 +6,7 @@ COPY requirements.txt ./
 RUN python -m pip install --upgrade pip && pip install -r requirements.txt
 COPY api ./api
 COPY utils ./utils
+COPY samples ./samples
 RUN addgroup --system app && adduser --system --ingroup app app \
     && chown -R app:app /app
 USER app
