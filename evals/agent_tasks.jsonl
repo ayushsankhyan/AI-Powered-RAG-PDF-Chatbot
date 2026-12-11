@@ -1,0 +1,4 @@
+{"id": "agent-revenue-growth", "task": "By what percentage did Northwind's revenue grow from FY2025 to FY2026? Show the calculation.", "facts": ["38"], "expect_tools": ["search_documents", "calculator"]}
+{"id": "agent-fleet-cost", "task": "What would a fleet order of 50 R7 robots cost after the volume discount, in USD?", "facts": ["1,694,000", "1694000", "1.694"], "facts_mode": "any", "expect_tools": ["search_documents", "calculator"]}
+{"id": "agent-r7-share", "task": "What fraction of the robots shipped in FY2026 were R7 units? Give a percentage.", "facts": ["75"], "expect_tools": ["search_documents", "calculator"]}
+{"id": "agent-compare", "task": "Compare what the employee handbook says about Pune with what the annual report says about the Rotterdam office.", "facts": ["Pune", "Rotterdam"], "expect_tools": ["search_documents"]}
