@@ -113,9 +113,22 @@ def test_groq_tool_session_round_trip():
     assert completions.calls[0]["tools"][0]["function"]["name"] == "calculator"
 
 
-def test_factory_errors_are_clear(monkeypatch):
-    for var in ("GOOGLE_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "GOOGLE_CLOUD_PROJECT"):
+@pytest.fixture
+def clean_env(monkeypatch):
+    # CI exports DOCMIND_LLM_PROVIDER=fake; these tests need the real provider defaults.
+    for var in (
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
+        "GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_GENAI_USE_VERTEXAI",
+        "DOCMIND_LLM_PROVIDER",
+        "DOCMIND_EMBEDDING_PROVIDER",
+    ):
         monkeypatch.delenv(var, raising=False)
+
+
+def test_factory_errors_are_clear(clean_env):
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     with pytest.raises(ProviderConfigError, match="GOOGLE_API_KEY"):
         build_llm(settings)
@@ -125,9 +138,7 @@ def test_factory_errors_are_clear(monkeypatch):
         build_embedder(settings)
 
 
-def test_vertex_is_selected_when_a_project_is_set(monkeypatch):
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_vertex_is_selected_when_a_project_is_set(clean_env):
     settings = Settings(_env_file=None, gcp_project="demo-project")  # type: ignore[call-arg]
     assert settings.vertex_enabled
     llm = build_llm(settings)
