@@ -1,191 +1,135 @@
-# 🤖 AI-Powered RAG PDF Chatbot
+# docmind: Agentic RAG over PDFs
 
-An advanced Retrieval Augmented Generation (RAG) application that allows users to upload multiple PDF documents and interact with them using natural language.
+[![CI](https://github.com/ayushsankhyan/AI-Powered-RAG-PDF-Chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushsankhyan/AI-Powered-RAG-PDF-Chatbot/actions/workflows/ci.yml)
 
-Built using LangChain, FAISS Vector Database, Sentence Transformers, Groq Llama 3, and Streamlit.
+Upload PDFs, then either ask grounded questions with page-level citations, or hand a multi-step
+task to a research agent that plans, calls tools and writes a cited answer. Served as a FastAPI
+service and a Streamlit UI, measured by an evaluation harness, and deployed on Google Cloud Run
+with Gemini on Vertex AI.
 
----
+**Live demo:** [Streamlit app](https://ai-powered-rag-pdf-chatbot-fesbska7gdduc2ebns6dlk.streamlit.app/)
+(pick *Offline demo* to try it without a key)
 
-## 🌐 Live Demo
+## What it does
 
-**Try the Application:**
-[https://ai-powered-rag-pdf-chatbot-fesbska7gdduc2ebns6dlk.streamlit.app/]
+| Capability | How |
+| --- | --- |
+| Cited answers | Every sentence cites a numbered source; citations map to document and page |
+| Hybrid retrieval | FAISS dense search and BM25, fused with reciprocal rank fusion, then reranked |
+| Conversational follow-ups | Follow-up questions are rewritten into standalone queries before retrieval |
+| Research agent | Tool-calling loop over `search_documents`, `read_pages`, `compare_documents`, `calculator`; bounded steps and a full trace |
+| Google ADK | The same tools exposed as a Google ADK agent for `adk web` or Vertex AI Agent Engine |
+| Evaluation | Golden question set; hit rate, recall, MRR, nDCG, fact recall, citation precision, refusal accuracy, LLM-judged faithfulness, agent task success |
+| Swappable providers | Gemini (API key or Vertex AI), Groq, local ONNX embeddings, and offline fakes for tests |
+| Production basics | Typed config, structured JSON logs, bearer-token auth, upload validation, CI, Docker, Cloud Run |
 
----
+## Architecture
 
-## 📌 Overview
+```mermaid
+flowchart LR
+    UI[Streamlit UI] --> SVC
+    CLI[CLI / curl] --> API[FastAPI] --> SVC
+    subgraph SVC[docmind core]
+        ING[Ingestion<br/>pypdf, page-aware chunks] --> IDX[(FAISS + BM25 index)]
+        RAG[RAG pipeline<br/>rewrite, hybrid retrieve, rerank, cite] --> IDX
+        AG[Research agent<br/>tool loop, trace] --> RAG
+        EV[Eval harness] --> RAG
+        EV --> AG
+    end
+    SVC --> LLM[Gemini on Vertex AI<br/>or Groq]
+    SVC --> EMB[gemini-embedding-001<br/>or local ONNX]
+    IDX <--> GCS[(Cloud Storage)]
+```
 
-This project enables users to upload one or more PDF documents and ask questions about their contents. The application uses semantic search and vector embeddings to retrieve relevant information before generating context-aware responses using Groq Llama 3.
+Design decisions and trade-offs are in [docs/architecture.md](docs/architecture.md).
 
-Unlike traditional keyword search, this chatbot understands the meaning of queries and retrieves the most relevant content from uploaded documents.
-
----
-
-## ✨ Features
-
-### 📄 Multi-PDF Upload
-
-Upload and analyze multiple PDF documents simultaneously.
-
-### 🔍 Semantic Search
-
-Retrieve information based on meaning rather than exact keywords.
-
-### 🧠 Groq Llama 3 Integration
-
-Generate intelligent answers using a state-of-the-art Large Language Model.
-
-### 📚 FAISS Vector Database
-
-Store and retrieve document embeddings efficiently.
-
-### 💬 Interactive Chat Interface
-
-Ask questions naturally and receive contextual answers.
-
-### 📌 Source Citations
-
-View the document and page references used to generate answers.
-
-### 📥 Download Chat History
-
-Export conversations for future reference.
-
-### 🎨 Premium Streamlit Dashboard
-
-Modern UI with metrics, document tracking, and interactive components.
-
----
-
-## 🏗️ System Architecture
-
-PDF Upload
-↓
-PDF Text Extraction
-↓
-Document Chunking
-↓
-Sentence Transformer Embeddings
-↓
-FAISS Vector Database
-↓
-Semantic Retrieval
-↓
-Groq Llama 3
-↓
-Answer Generation
-
----
-
-## 🛠️ Tech Stack
-
-### Programming Language
-
-* Python
-
-### AI & Machine Learning
-
-* LangChain
-* Sentence Transformers
-* Groq Llama 3
-
-### Vector Database
-
-* FAISS
-
-### Frontend
-
-* Streamlit
-
-### Document Processing
-
-* PyPDF
-
----
-
-## 📂 Project Structure
-
-AI-Powered-RAG-PDF-Chatbot
-
-├── app.py
-
-├── requirements.txt
-
-├── README.md
-
-├── .gitignore
-
-├── data/
-
-└── utils/
-
-    ├── chatbot.py
-
-    ├── pdf_loader.py
-
-    └── vector_store.py
-
----
-
-## 🚀 Installation
-
-Clone the repository:
+## Quick start
 
 ```bash
 git clone https://github.com/ayushsankhyan/AI-Powered-RAG-PDF-Chatbot.git
-```
-
-Move into the project directory:
-
-```bash
 cd AI-Powered-RAG-PDF-Chatbot
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[api,ui,dev]"
+cp .env.example .env          # add GOOGLE_API_KEY from aistudio.google.com, or see the options inside
 ```
 
-Install dependencies:
+No key yet? Everything runs offline with `DOCMIND_LLM_PROVIDER=fake DOCMIND_EMBEDDING_PROVIDER=hash`.
 
 ```bash
-pip install -r requirements.txt
+make ui                                   # Streamlit UI on :8501
+make api                                  # REST API on :8080, docs at /docs
+docmind ingest evals/data                 # index the sample documents
+docmind ask "What is the R7 payload capacity?"
+docmind agent "By what percentage did revenue grow from FY2025 to FY2026?"
 ```
 
-Run the application:
+### API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Liveness and index stats |
+| POST | `/v1/documents` | Upload one or more PDFs (multipart `files`) |
+| GET | `/v1/documents` | List indexed documents |
+| DELETE | `/v1/documents` | Clear the index |
+| POST | `/v1/chat` | `{"question", "history", "doc_ids"}` → answer with citations |
+| POST | `/v1/chat/stream` | Same, as server-sent events: `sources`, `token`…, `done` |
+| POST | `/v1/agent/run` | `{"task", "max_steps"}` → answer, citations, tool trace |
+
+Set `DOCMIND_API_TOKEN` to require `Authorization: Bearer <token>` on `/v1/*`.
+
+## Evaluation
 
 ```bash
-streamlit run app.py
+make eval        # offline retrieval eval and CI gate, no keys
+make eval-live   # retrieval + answers + LLM judge + agent tasks with your providers
 ```
 
----
+The corpus is three synthetic company documents in `evals/data` (generated by
+`scripts/make_sample_docs.py`, so they can be redistributed) with 24 golden questions covering
+single-hop, multi-hop, comparison and unanswerable cases, plus 4 agent tasks that need tool use
+and arithmetic. The latest report is in [evals/reports/latest.md](evals/reports/latest.md);
+method and metric definitions are in [docs/evaluation.md](docs/evaluation.md).
 
-## 💡 Example Use Cases
+## Deploy to Google Cloud
 
-* Research Paper Analysis
-* Resume Screening
-* Job Description Comparison
-* Academic Question Answering
-* Business Document Analysis
-* Technical Documentation Search
-* Report Summarization
+```bash
+PROJECT_ID=your-project REGION=us-central1 ./deploy/deploy.sh
+```
 
----
+This enables the APIs, creates a least-privilege service account, a Cloud Storage bucket for the
+index and two Cloud Run services that scale to zero. The step-by-step runbook, costs and teardown
+are in [docs/deploy-gcp.md](docs/deploy-gcp.md).
 
-## 📈 Future Enhancements
+## Project layout
 
-* PDF Preview Panel
-* Voice-Based Question Answering
-* Multi-Session Chat History
-* OCR Support for Scanned PDFs
-* Cloud Vector Database Integration
-* Resume Analyzer Mode
+```
+src/docmind/
+  config.py            typed settings (env and .env)
+  ingestion/           PDF loading, page-aware chunking
+  providers/           LLM and embedding interfaces: Gemini, Groq, fastembed, fakes
+  retrieval/           FAISS + BM25 index, RRF fusion, rerankers
+  rag/                 prompts, pipeline, citation parsing
+  agents/              research agent, tools, calculator, Google ADK adapter
+  evals/               dataset, metrics, LLM judge, runner
+  api/                 FastAPI app
+adk_apps/              ADK entry point (adk web / adk deploy)
+app.py                 Streamlit UI
+evals/                 golden set, agent tasks, sample PDFs, thresholds, reports
+deploy/                Cloud Run deploy script and Cloud Build pipeline
+tests/                 62 tests, all offline
+docs/                  architecture, agents, evaluation, deployment, demo guide
+```
 
----
+## Development
 
-## 👨‍💻 Author
+```bash
+make dev        # all extras, including local ONNX models and Google ADK
+make lint typecheck test
+```
 
-Ayush Sankhyan
+CI runs lint, mypy, the test suite on Python 3.11 and 3.12, the retrieval eval gate, and a Docker
+build with a container smoke test, all without API keys.
 
-BE CSE (Hons) Artificial Intelligence & Machine Learning
+## Author
 
-Chandigarh University
-
----
-
-## ⭐ If you found this project useful, consider starring the repository.
+Ayush Sankhyan, BE CSE (Hons) Artificial Intelligence & Machine Learning, Chandigarh University.
