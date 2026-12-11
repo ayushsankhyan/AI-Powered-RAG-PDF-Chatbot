@@ -1,7 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
 venv/
-**pycache**/
-data/*.pdf
-.ipynb_checkpoints/
-.env
+build/
+dist/
+
+# Tooling
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
 .vscode/
+.idea/
+
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.json.key
+service-account*.json
+
+# Runtime data
+/data/
+evals/reports/*.json

@@ -1,0 +1,48 @@
+# Continuous deployment: connect this file to a Cloud Build trigger on pushes to main
+# (Console > Cloud Build > Triggers). It tests, builds, pushes and deploys the API service.
+# Substitutions are set on the trigger; nothing secret lives in this file.
+substitutions:
+  _REGION: us-central1
+  _REPO: docmind
+  _BUCKET: ${PROJECT_ID}-docmind
+  _SERVICE_ACCOUNT: docmind-runtime@${PROJECT_ID}.iam.gserviceaccount.com
+
+steps:
+  - id: test
+    name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -c
+      - pip install -q -e ".[api,ui,dev]" && pytest -q && docmind eval --thresholds evals/thresholds.json
+    env:
+      - DOCMIND_LLM_PROVIDER=fake
+      - DOCMIND_EMBEDDING_PROVIDER=hash
+
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/docmind:${SHORT_SHA}", "."]
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/docmind:${SHORT_SHA}"]
+
+  - id: deploy-api
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - docmind-api
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/docmind:${SHORT_SHA}
+      - --region=${_REGION}
+      - --service-account=${_SERVICE_ACCOUNT}
+      - --min-instances=0
+      - --max-instances=1
+      - --memory=1Gi
+      - --set-env-vars=GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${_REGION},GOOGLE_GENAI_USE_VERTEXAI=true,DOCMIND_GCS_BUCKET=${_BUCKET}
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/docmind:${SHORT_SHA}
+
+options:
+  logging: CLOUD_LOGGING_ONLY

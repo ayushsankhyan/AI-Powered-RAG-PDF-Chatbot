@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      # Offline providers: CI needs no API keys and makes no paid calls.
+      DOCMIND_LLM_PROVIDER: fake
+      DOCMIND_EMBEDDING_PROVIDER: hash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: pip install -e ".[api,ui,dev]"
+      - name: Lint
+        run: |
+          ruff check src tests app.py scripts adk_apps
+          ruff format --check src tests app.py scripts adk_apps
+      - name: Type check
+        run: mypy
+      - name: Test
+        run: pytest --cov=docmind --cov-report=term-missing
+      - name: Retrieval eval gate
+        run: docmind eval --thresholds evals/thresholds.json --out evals/reports
+      - name: Upload eval report
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: evals/reports/
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t docmind:ci .
+      - name: Smoke test the API container
+        run: |
+          docker run -d --name api -p 8080:8080 \
+            -e DOCMIND_LLM_PROVIDER=fake -e DOCMIND_EMBEDDING_PROVIDER=hash docmind:ci
+          for i in $(seq 1 30); do curl -fs localhost:8080/health && break; sleep 1; done
+          curl -fs localhost:8080/health | grep '"status":"ok"'
+          curl -fs -F "files=@evals/data/northwind_r7_product_spec.pdf" localhost:8080/v1/documents
+          curl -fs -H 'content-type: application/json' \
+            -d '{"question":"What is the payload capacity of the R7?"}' localhost:8080/v1/chat | grep "600 kg"
+      - name: Container logs
+        if: failure()
+        run: docker logs api

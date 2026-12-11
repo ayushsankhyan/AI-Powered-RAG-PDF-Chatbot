@@ -1,0 +1,7 @@
+{
+  "_comment": "Minimum retrieval scores on the sample corpus with the offline hashing embedder. CI fails below these.",
+  "retrieval": {
+    "bm25": {"hit_rate": 0.95, "mrr": 0.85},
+    "hybrid + lexical rerank": {"hit_rate": 0.95, "mrr": 0.90, "ndcg": 0.85}
+  }
+}
